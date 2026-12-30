@@ -1,0 +1,76 @@
+
+"use client";
+
+import { trpc } from "@/trpc/client";
+import { Suspense } from "react";
+import { ErrorBoundary } from "react-error-boundary";
+
+import { CommentForm } from "@/modules/comments/ui/components/comment-form";
+import { CommentItem } from "@/modules/comments/ui/components/comment-item";
+
+import { DEFAULT_LIMIT } from "@/constants";
+import { InfiniteScroll } from "@/components/infinite-scroll";
+import { Loader2 } from "lucide-react";
+
+interface CommentSectionProps {
+  videoId: string;
+}
+
+
+export const CommentSection = ({ videoId }: CommentSectionProps) => {
+  return (
+    <Suspense fallback={<CommentSectionSkeleton />}>
+      <ErrorBoundary fallback={<p>Something went wrong.</p>}>
+        <CommentSectionSuspense videoId={videoId} />
+      </ErrorBoundary>
+    </Suspense>
+  );
+};
+
+const CommentSectionSkeleton = () => {
+  return (
+    <div className="mt-6 flex items-center justify-center">
+      <Loader2 className="size-7 animate-spin text-muted-foreground" />
+    </div>
+  );
+};
+
+const CommentSectionSuspense = ({ videoId }: CommentSectionProps) => {
+  const [comments, query] = trpc.comments.getMany.useSuspenseInfiniteQuery(
+    {
+      videoId,
+      limit: DEFAULT_LIMIT,
+    },
+    {
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+    },
+  );
+
+  const allComments = comments.pages.flatMap((page) => page.items);
+
+  return (
+    <div className="mt-6">
+      <div className="flex flex-col gap-6">
+        <h1 className="text-lg font-semibold">
+            {comments.pages[0]?.totalCount ?? 0}{" "}
+            {(comments.pages[0]?.totalCount ?? 0) === 1 ? "comment" : "comments"}
+            </h1>
+
+        <CommentForm videoId={videoId} />
+
+        <div className="flex flex-col gap-4">
+            {allComments.map((comment) => (
+                <CommentItem key={comment.id} comment={comment} />
+            ))}
+
+            <InfiniteScroll
+                hasNextPage={query.hasNextPage}
+                isFetchingNextPage={query.isFetchingNextPage}
+                fetchNextPage={query.fetchNextPage}
+                isManual
+            />
+            </div>
+      </div>
+    </div>
+  );
+};
